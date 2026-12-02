@@ -20,12 +20,12 @@
            비워 두면 구글 로그인은 꺼지고, 기록은 이 기기에만 저장됩니다.
            ============================================================ */
         window.FBA_FIREBASE_CONFIG = {
-            apiKey: "",
-            authDomain: "",
-            projectId: "",
-            storageBucket: "",
-            messagingSenderId: "",
-            appId: ""
+            apiKey: "AIzaSyBY7418hYDQIi0N3Y9RzV4qKTgpqTPUl1c",
+            authDomain: "school-fba-app.firebaseapp.com",
+            projectId: "school-fba-app",
+            storageBucket: "school-fba-app.firebasestorage.app",
+            messagingSenderId: "721513177874",
+            appId: "1:721513177874:web:dc6a8c2f3b600da8b989cb"
         };
     </script>
 
@@ -2750,8 +2750,39 @@
         let cloudLoginPending = false;
         let cloudWarnedOnce = {};
 
+        // Firebase 모듈 불러오기: 한 곳이 막혀 있으면(학교 방화벽·광고 차단 등) 다음 주소로 자동 전환.
+        // app/auth/firestore는 반드시 같은 출처에서 함께 불러옵니다.
+        const FBA_SOURCES = [
+            n => `https://www.gstatic.com/firebasejs/${FBA_FB_VER}/firebase-${n}.js`,
+            n => `https://esm.sh/firebase@${FBA_FB_VER}/${n}`,
+            n => `https://cdn.jsdelivr.net/npm/firebase@${FBA_FB_VER}/${n}/+esm`
+        ];
+        let fbaModulesPromise = null;
+        function fbaWithTimeout(promise, ms) {
+            return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+        }
+        function fbaModules() {
+            if (!fbaModulesPromise) {
+                fbaModulesPromise = (async () => {
+                    let lastErr = null;
+                    for (const mk of FBA_SOURCES) {
+                        try {
+                            const [app, auth, firestore] = await fbaWithTimeout(
+                                Promise.all([import(mk('app')), import(mk('auth')), import(mk('firestore'))]), 12000);
+                            return { app, auth, firestore };
+                        } catch (e) {
+                            lastErr = e;
+                            console.warn('Firebase 모듈 불러오기 실패, 다음 주소를 시도합니다:', mk('app'), e);
+                        }
+                    }
+                    throw lastErr;
+                })();
+                fbaModulesPromise.catch(() => { fbaModulesPromise = null; });   // 실패하면 다음에 다시 시도
+            }
+            return fbaModulesPromise;
+        }
         function fbaImport(name) {
-            return import(`https://www.gstatic.com/firebasejs/${FBA_FB_VER}/firebase-${name}.js`);
+            return fbaModules().then(m => m[name]);
         }
 
         function clearLoginFlags() {
@@ -2825,7 +2856,7 @@
                 });
             } catch (err) {
                 console.error('Cloud Auth 초기화 오류:', err);
-                showToast('구글 로그인 모듈을 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침해 주세요.');
+                showToast('구글 로그인 기능을 불러오지 못했습니다. 학교·기관 네트워크(방화벽)나 광고 차단 프로그램이 막았을 수 있어요. 휴대폰 데이터나 다른 브라우저(시크릿 창)로 다시 시도해 주세요.');
             }
         }
 
