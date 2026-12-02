@@ -4,6 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>학교 현장을 위한 기능행동평가(FBA)</title>
+    <!-- 앱 설치(홈 화면/바탕화면 아이콘) -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#4338ca">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="FBA 평가">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="icon" type="image/png" href="icon-192.png">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <!-- Google Fonts: Noto Sans KR, Inter, Fredoka, Jua -->
@@ -275,6 +284,26 @@
         .dt-del:disabled { opacity: .4; cursor: not-allowed; }
         .dt-body { padding: .9rem; border-top: 1px solid #e2e8f0; }
         @media print { #scatter-date-list, #con-date-list { display: none !important; } }
+    </style>
+
+    <!-- 앱 설치 안내 배너 / 로그인 필요 표시 -->
+    <style id="install-gate-css">
+        #pwa-install-banner { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 38; display: none;
+            max-width: 540px; margin: 0 auto; align-items: center; gap: .6rem; padding: .75rem .85rem; background: #fff; border: 2px solid #4338ca;
+            border-radius: 1rem; box-shadow: 0 10px 30px rgba(67,56,202,.28); }
+        #pwa-install-banner.show { display: flex; }
+        #pwa-install-banner .pi-ico { width: 40px; height: 40px; border-radius: 10px; flex: 0 0 auto; }
+        #pwa-install-banner .pi-text { flex: 1 1 auto; min-width: 0; }
+        #pwa-install-banner .pi-title { display: block; font-weight: 800; font-size: 13px; color: #0f172a; }
+        #pwa-install-banner .pi-sub { display: block; font-size: 11px; color: #475569; margin-top: 1px; line-height: 1.35; }
+        #pwa-install-banner button { flex: 0 0 auto; border-radius: .7rem; font-weight: 800; font-size: 12px; padding: .5rem .8rem; cursor: pointer; }
+        #pwa-install-banner .pi-go { background: #4338ca; color: #fff; border: 2px solid #4338ca; }
+        #pwa-install-banner .pi-later { background: #fff; color: #475569; border: 2px solid #cbd5e1; }
+        @media (max-width: 380px) { #pwa-install-banner .pi-ico { display: none; } }
+        @keyframes fbaPulse { 0% { box-shadow: 0 0 0 0 rgba(79,70,229,.65); } 100% { box-shadow: 0 0 0 16px rgba(79,70,229,0); } }
+        .fba-pulse { animation: fbaPulse 1s ease-out 3; }
+        #landing-view[data-locked="true"] button[onclick^="enterAppFromLanding"] { opacity: .55; }
+        @media print { #pwa-install-banner { display: none !important; } }
     </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -2841,7 +2870,9 @@
                     handleLoginError(err);
                 });
 
+                window.__fbaCloudInitFailed = false;
                 onAuthStateChanged(cloudAuthInstance, async (user) => {
+                    window.__fbaAuthKnown = true;
                     currentCloudUser = user;
                     if (user) {
                         localStorage.setItem('fba_google_user_connected', 'true');
@@ -2856,6 +2887,7 @@
                 });
             } catch (err) {
                 console.error('Cloud Auth 초기화 오류:', err);
+                window.__fbaCloudInitFailed = true;
                 showToast('구글 로그인 기능을 불러오지 못했습니다. 학교·기관 네트워크(방화벽)나 광고 차단 프로그램이 막았을 수 있어요. 휴대폰 데이터나 다른 브라우저(시크릿 창)로 다시 시도해 주세요.');
             }
         }
@@ -3085,7 +3117,7 @@
                 statusTextEl.innerHTML = `현재 <strong class="text-slate-900">[${escapeHtml(userName)}]</strong>${userEmail ? ` (${escapeHtml(userEmail)})` : ''} 계정의 전용 클라우드 공간에 자동 저장 중입니다. 같은 계정으로 다른 기기에서도 이어서 쓸 수 있어요.`;
             } else if (configured) {
                 labelEl.textContent = '구글 로그인';
-                statusTextEl.textContent = '구글 계정으로 로그인하면 내 기록이 내 계정에만 저장되고 다른 기기에서도 이어서 쓸 수 있어요. 로그인 없이도 이 기기에서 바로 시작할 수 있습니다.';
+                statusTextEl.textContent = '먼저 구글 로그인을 한 뒤 [시작하기]를 눌러 주세요. 내 기록이 내 계정에만 저장되고, 다른 기기에서도 이어서 쓸 수 있어요.';
             } else {
                 labelEl.textContent = '구글 로그인';
                 statusTextEl.textContent = '구글 로그인은 관리자 설정 후 사용할 수 있어요. 지금은 이 기기에만 저장되며, 바로 시작할 수 있습니다.';
@@ -8071,6 +8103,205 @@
             if (field === 'date') renderList('con');
             return r;
         };
+    })();
+    </script>
+
+    <script id="install-gate-js">
+    (function () {
+        /* ================= 서비스 워커 등록 (설치 + 오프라인) ================= */
+        try {
+            var secure = location.protocol === 'https:' || location.hostname === 'localhost';
+            var top = (function () { try { return window.self === window.top; } catch (e) { return false; } })();
+            if ('serviceWorker' in navigator && secure && top) {
+                window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+            }
+        } catch (e) { /* 무시 */ }
+
+        /* ================= 앱 설치 ================= */
+        var deferred = null;
+        var UA = navigator.userAgent || '';
+        var isIOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        var isAndroid = /Android/.test(UA);
+        var isSamsung = /SamsungBrowser/.test(UA);
+        var isEdge = /Edg\//.test(UA) || /EdgA|EdgiOS/.test(UA);
+        var isIOSSafari = isIOS && /Safari/.test(UA) && !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(UA);
+        var isFirefox = /Firefox|FxiOS/.test(UA);
+        var isMobile = isIOS || isAndroid;
+
+        function standalone() {
+            return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+        }
+        function landingVisible() {
+            var l = document.getElementById('landing-view');
+            return !!l && !l.classList.contains('hidden');
+        }
+        function dismissedRecently() {
+            var t = parseInt(localStorage.getItem('fba_install_dismissed_at') || '0', 10);
+            return Date.now() - t < 7 * 24 * 3600 * 1000;
+        }
+        function toast(m) { if (typeof showToast === 'function') showToast(m); }
+
+        var banner = null;
+        function ensureBanner() {
+            if (banner) return banner;
+            banner = document.createElement('div');
+            banner.id = 'pwa-install-banner';
+            banner.className = 'no-print';
+            banner.innerHTML = '<img class="pi-ico" src="icon-192.png" alt="" onerror="this.style.display=\'none\'">' +
+                '<div class="pi-text"><span class="pi-title"></span><span class="pi-sub"></span></div>' +
+                '<button type="button" class="pi-go"></button><button type="button" class="pi-later">나중에</button>';
+            document.body.appendChild(banner);
+            banner.querySelector('.pi-go').addEventListener('click', installNow);
+            banner.querySelector('.pi-later').addEventListener('click', function () {
+                localStorage.setItem('fba_install_dismissed_at', String(Date.now()));
+                refreshBanner();
+            });
+            return banner;
+        }
+        function refreshBanner() {
+            var b = ensureBanner();
+            var can = !standalone() && landingVisible() && !dismissedRecently() && (deferred || isIOS);
+            b.classList.toggle('show', !!can);
+            if (!can) return;
+            var t = b.querySelector('.pi-title'), sub = b.querySelector('.pi-sub'), go = b.querySelector('.pi-go');
+            if (isMobile) {
+                t.textContent = '📲 홈 화면에 앱 아이콘 추가';
+                sub.textContent = '아이콘을 눌러 바로 열고, 인터넷이 약해도 빠르게 시작해요.';
+            } else {
+                t.textContent = '💻 PC에 앱으로 설치';
+                sub.textContent = '바탕화면·작업표시줄 아이콘으로 바로 열 수 있어요.';
+            }
+            go.textContent = deferred ? '설치' : '방법 보기';
+        }
+
+        window.addEventListener('beforeinstallprompt', function (e) {
+            e.preventDefault();
+            deferred = e;
+            refreshBanner();
+        });
+        window.addEventListener('appinstalled', function () {
+            deferred = null;
+            localStorage.setItem('fba_install_dismissed_at', String(Date.now()));
+            refreshBanner();
+            toast('앱이 설치되었습니다! 홈 화면(바탕화면)의 아이콘으로 열어 보세요.');
+        });
+
+        async function installNow() {
+            if (deferred) {
+                try {
+                    deferred.prompt();
+                    var choice = await deferred.userChoice;
+                    deferred = null;
+                    if (choice && choice.outcome !== 'accepted') localStorage.setItem('fba_install_dismissed_at', String(Date.now()));
+                } catch (err) { console.warn(err); }
+                refreshBanner();
+                return;
+            }
+            openGuide();
+        }
+
+        function guideHtml() {
+            var step = function (n, t) { return '<p><span style="display:inline-block;min-width:1.3rem;font-weight:800;color:#4338ca;">' + n + '</span>' + t + '</p>'; };
+            if (isIOS) {
+                return '<p class="font-bold text-slate-900">📱 아이폰 / 아이패드</p>' +
+                    (isIOSSafari ? '' : '<p style="color:#b45309;">Safari 브라우저로 이 주소를 열어 진행하는 것이 가장 확실해요.</p>') +
+                    step('1', '화면 아래(아이패드는 위)의 <strong>공유(□↑)</strong> 버튼을 누르세요.') +
+                    step('2', '메뉴를 올려서 <strong>[홈 화면에 추가]</strong>를 누르세요.') +
+                    step('3', '오른쪽 위 <strong>[추가]</strong>를 누르면 홈 화면에 FBA 아이콘이 생겨요.');
+            }
+            if (isAndroid) {
+                return '<p class="font-bold text-slate-900">📱 안드로이드 ' + (isSamsung ? '(삼성 인터넷)' : '(Chrome)') + '</p>' +
+                    (isSamsung
+                        ? step('1', '오른쪽 아래 <strong>메뉴(≡)</strong>를 누르세요.') + step('2', '<strong>[현재 페이지 추가] → [홈 화면]</strong>을 누르세요.')
+                        : step('1', '오른쪽 위 <strong>⋮ 메뉴</strong>를 누르세요.') + step('2', '<strong>[앱 설치]</strong> 또는 <strong>[홈 화면에 추가]</strong>를 누르세요.') + step('3', '<strong>[설치]</strong>를 누르면 아이콘이 추가돼요.'));
+            }
+            if (isFirefox) {
+                return '<p class="font-bold text-slate-900">💻 PC</p><p>Firefox는 PC 앱 설치를 지원하지 않아요. <strong>Chrome 또는 Edge</strong>로 이 주소를 열어 설치해 주세요.</p>';
+            }
+            if (/Macintosh/.test(UA) && /Safari/.test(UA) && !/Chrome|Chromium|Edg/.test(UA)) {
+                return '<p class="font-bold text-slate-900">💻 Mac (Safari)</p>' + step('1', '메뉴 <strong>파일 → Dock에 추가</strong>를 선택하세요.');
+            }
+            return '<p class="font-bold text-slate-900">💻 PC (' + (isEdge ? 'Edge' : 'Chrome') + ')</p>' +
+                (isEdge
+                    ? step('1', '주소창 오른쪽의 <strong>앱 사용 가능(⊕)</strong> 아이콘을 누르거나, <strong>⋯ → 앱 → 이 사이트를 앱으로 설치</strong>를 선택하세요.')
+                    : step('1', '주소창 오른쪽 끝의 <strong>설치 아이콘(모니터+↓)</strong>을 누르세요. 안 보이면 <strong>⋮ → 저장 및 공유 → 앱으로 설치</strong>를 선택하세요.')) +
+                step('2', '<strong>[설치]</strong>를 누르면 바탕화면/시작 메뉴에 FBA 아이콘이 생겨요. 작업표시줄에 고정하면 더 편해요.');
+        }
+        function openGuide() {
+            var modal = document.getElementById('install-app-modal');
+            if (!modal) return;
+            var box = modal.querySelector('.bg-slate-50');
+            if (box) box.innerHTML = guideHtml();
+            modal.classList.remove('hidden'); modal.classList.add('flex');
+        }
+
+        // 기존 "앱으로 설치" 버튼: 설치가 가능하면 바로 설치 창, 아니면 내 기기에 맞는 방법 안내
+        window.openInstallAppModal = function () {
+            if (standalone()) { toast('이미 앱으로 실행 중입니다.'); return; }
+            if (deferred) { installNow(); return; }
+            openGuide();
+        };
+
+        /* ================= 로그인 후에만 시작 ================= */
+        function loginOk() {
+            try {
+                if (!isCloudConfigured()) return true;                       // 로그인 설정 전(개발 중)에는 막지 않음
+                if (sessionStorage.getItem('fba_login_bypass') === '1') return true;
+                return !!currentCloudUser;
+            } catch (e) { return true; }
+        }
+        function pulseLogin() {
+            var b = document.getElementById('btn-google-login');
+            if (!b) return;
+            b.classList.remove('fba-pulse'); void b.offsetWidth; b.classList.add('fba-pulse');
+            if (b.scrollIntoView) b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        function refreshLock() {
+            var l = document.getElementById('landing-view');
+            if (!l) return;
+            var locked = false;
+            try { locked = isCloudConfigured() && !loginOk(); } catch (e) { /* 무시 */ }
+            l.setAttribute('data-locked', locked ? 'true' : 'false');
+        }
+
+        var _enter = window.enterAppFromLanding;
+        window.enterAppFromLanding = function (step) {
+            if (loginOk()) return _enter.apply(this, arguments);
+            var args = arguments;
+            if (!window.__fbaAuthKnown && !window.__fbaCloudInitFailed) {
+                toast('로그인 상태를 확인하는 중입니다. 잠시 후 다시 눌러 주세요.');
+                return;
+            }
+            if (window.__fbaCloudInitFailed) {
+                fbaDialog('로그인 기능을 불러오지 못했어요',
+                    '학교·기관 네트워크(방화벽)나 광고 차단 프로그램이 구글 로그인 주소를 막았을 수 있어요.<br>휴대폰 데이터나 다른 브라우저(시크릿 창)로 다시 시도해 주세요.<br><span style="color:#64748b;font-size:12px;">급하다면 로그인 없이 <strong>이 기기에서만</strong> 쓸 수 있어요(기록은 이 기기에만 저장).</span>',
+                    [{ label: '닫기' },
+                     { label: '다시 시도', onClick: function () { initCloudAuthIfConfigured(); } },
+                     { label: '로그인 없이 사용', primary: true, onClick: function () { sessionStorage.setItem('fba_login_bypass', '1'); refreshLock(); _enter.apply(window, args); } }]);
+                return;
+            }
+            fbaDialog('구글 로그인이 필요해요',
+                '먼저 <strong>① 구글 로그인</strong>을 누른 뒤 <strong>② 시작하기</strong>를 눌러 주세요.<br>내 기록이 <strong>내 계정에만</strong> 저장되어 안전해요.',
+                [{ label: '닫기' }, { label: '구글 로그인', primary: true, onClick: function () { pulseLogin(); handleGoogleLoginClick(); } }]);
+            pulseLogin();
+        };
+
+        // 로그인 화면 갱신 때마다 잠금 표시/설치 배너도 함께 갱신
+        var _upd = window.updateGoogleLoginUI;
+        window.updateGoogleLoginUI = function () {
+            var r = _upd.apply(this, arguments);
+            refreshLock(); refreshBanner();
+            return r;
+        };
+
+        function init() {
+            ensureBanner(); refreshLock(); refreshBanner();
+            var l = document.getElementById('landing-view');
+            if (l && window.MutationObserver) new MutationObserver(function () { refreshBanner(); }).observe(l, { attributes: true, attributeFilter: ['class'] });
+            // 로그인 확인이 끝났을 때 잠금 상태 한 번 더 갱신
+            var tries = 0, t = setInterval(function () { refreshLock(); if (window.__fbaAuthKnown || window.__fbaCloudInitFailed || ++tries > 40) clearInterval(t); }, 500);
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
     })();
     </script>
 </body>
