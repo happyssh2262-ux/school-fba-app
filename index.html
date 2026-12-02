@@ -9,10 +9,10 @@
     <meta name="theme-color" content="#4338ca">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="FBA 평가">
+    <meta name="apple-mobile-web-app-title" content="FBA(학교 현장용)">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <link rel="icon" type="image/png" href="icon-192.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+    <link rel="icon" type="image/png" href="icon-192.png?v=2">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <!-- Google Fonts: Noto Sans KR, Inter, Fredoka, Jua -->
@@ -304,6 +304,27 @@
         .fba-pulse { animation: fbaPulse 1s ease-out 3; }
         #landing-view[data-locked="true"] button[onclick^="enterAppFromLanding"] { opacity: .55; }
         @media print { #pwa-install-banner { display: none !important; } }
+    </style>
+
+    <!-- 리포트 미리보기(모바일 화면)의 간접평가 표: 카드형으로 읽기 쉽게 (미리보기 화면에만 적용, 인쇄·PDF는 그대로) -->
+    <style id="report-mobile-css">
+        @media (max-width: 639px) {
+            #report-preview-content table.rpt-indirect,
+            #report-preview-content table.rpt-indirect tbody { display: block; width: 100%; }
+            #report-preview-content table.rpt-indirect { border: 0 !important; }
+            #report-preview-content table.rpt-indirect thead { display: none; }
+            #report-preview-content table.rpt-indirect tr { display: flex; flex-wrap: wrap; width: 100%; margin-bottom: .65rem; background: #fff;
+                border: 1px solid #cbd5e1; border-radius: .8rem; overflow: hidden; }
+            #report-preview-content table.rpt-indirect td { display: block; width: auto; min-width: 0; padding: .5rem .7rem !important; border: 0 !important;
+                border-top: 1px solid #e2e8f0 !important; font-size: 12px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+            #report-preview-content table.rpt-indirect td:first-child { flex: 0 0 100%; border-top: 0 !important; background: #eef2ff; color: #1e1b4b; font-size: 13px; }
+            #report-preview-content table.rpt-indirect td:nth-child(2) { flex: 1 1 42%; }
+            #report-preview-content table.rpt-indirect td:nth-child(3) { flex: 1 1 52%; border-left: 1px solid #e2e8f0 !important; }
+            #report-preview-content table.rpt-indirect td:nth-child(4) { flex: 0 0 100%; }
+            #report-preview-content table.rpt-indirect td[data-lbl]::before { content: attr(data-lbl); display: block; margin-bottom: 2px;
+                font-size: 10.5px; font-weight: 800; color: #64748b; }
+            #report-preview-content table.rpt-indirect td[colspan] { flex: 0 0 100%; text-align: center; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -7088,9 +7109,9 @@
                 return `
                     <tr>
                         <td class="border border-slate-300 px-2.5 py-2 font-bold bg-slate-50">${t.code} (${t.name})</td>
-                        <td class="border border-slate-300 px-2.5 py-2">${escapeHtml(d.informant || '-')} (${escapeHtml(d.relation || '-')})</td>
-                        <td class="border border-slate-300 px-2.5 py-2 font-bold text-primary-800">${d.suspectedFunction ? FUNCTION_LABELS[d.suspectedFunction] : '-'}</td>
-                        <td class="border border-slate-300 px-2.5 py-2">${escapeHtml(d.summary || d.scoreNotes || '-')}${extraDetailHtml}</td>
+                        <td data-lbl="면담/보고자" class="border border-slate-300 px-2.5 py-2">${escapeHtml(d.informant || '-')} (${escapeHtml(d.relation || '-')})</td>
+                        <td data-lbl="추정 기능" class="border border-slate-300 px-2.5 py-2 font-bold text-primary-800">${d.suspectedFunction ? FUNCTION_LABELS[d.suspectedFunction] : '-'}</td>
+                        <td data-lbl="핵심 분석 소견" class="border border-slate-300 px-2.5 py-2">${escapeHtml(d.summary || d.scoreNotes || '-')}${extraDetailHtml}</td>
                     </tr>
                 `;
             }).filter(Boolean).join('');
@@ -7148,7 +7169,7 @@
                     ${(mode === 'full' || mode === 'indirect') ? `
                     <div class="avoid-break">
                         <h3 class="text-sm font-extrabold text-slate-900 mb-2">2. 간접평가 (Indirect Assessment) 결과 요약</h3>
-                        <table class="w-full border-collapse border border-slate-300 text-xs">
+                        <table class="rpt-indirect w-full border-collapse border border-slate-300 text-xs">
                             <thead class="bg-slate-100">
                                 <tr>
                                     <th class="border border-slate-300 px-2.5 py-2 text-left w-48">평가 도구</th>
@@ -8147,7 +8168,7 @@
             banner = document.createElement('div');
             banner.id = 'pwa-install-banner';
             banner.className = 'no-print';
-            banner.innerHTML = '<img class="pi-ico" src="icon-192.png" alt="" onerror="this.style.display=\'none\'">' +
+            banner.innerHTML = '<img class="pi-ico" src="icon-192.png?v=2" alt="" onerror="this.style.display=\'none\'">' +
                 '<div class="pi-text"><span class="pi-title"></span><span class="pi-sub"></span></div>' +
                 '<button type="button" class="pi-go"></button><button type="button" class="pi-later">나중에</button>';
             document.body.appendChild(banner);
