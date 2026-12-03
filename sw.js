@@ -1,7 +1,9 @@
-// FBA 평가 앱 서비스 워커: 앱 설치 + 오프라인 시작 지원
+// FBA(학교 현장용) 서비스 워커: 앱 설치 + 오프라인 시작 지원
 // index.html 은 "인터넷이 되면 항상 최신본"을 쓰고, 인터넷이 없을 때만 저장본을 씁니다.
-const SHELL = 'fba-shell-v1';
-const RUNTIME = 'fba-runtime-v1';
+const SHELL = 'fba-shell-v2';
+const RUNTIME = 'fba-runtime-v2';
+// 앱 설정 파일과 아이콘은 바꿔도 바로 반영되도록 "인터넷 우선"으로 가져옴
+const FRESH_FIRST = /(?:manifest\.webmanifest|icon-[\w-]+\.png|apple-touch-icon\.png)$/;
 const SHELL_FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 // 로그인·데이터 통신은 절대 저장/가로채지 않음
@@ -42,6 +44,19 @@ self.addEventListener('fetch', (e) => {
           return res;
         })
         .catch(() => caches.match('index.html').then((r) => r || caches.match('./')))
+    );
+    return;
+  }
+
+  // 설정 파일·아이콘: 인터넷 우선(항상 최신) → 실패하면 저장본
+  if (url.origin === self.location.origin && FRESH_FIRST.test(url.pathname)) {
+    e.respondWith(
+      fetch(req, { cache: 'no-cache' })
+        .then((res) => {
+          if (res && res.ok) { const copy = res.clone(); caches.open(RUNTIME).then((c) => c.put(req, copy)).catch(() => {}); }
+          return res;
+        })
+        .catch(() => caches.match(req))
     );
     return;
   }
